@@ -24,7 +24,8 @@ const clamp = (value: number) => Math.min(100, Math.max(0, Math.round(value)));
 export function PortraitSlider({ serious, notSerious, captions }: PortraitSliderProps) {
   const [pos, setPos] = useState(50);
   const frameRef = useRef<HTMLDivElement>(null);
-  const dragging = useRef(false);
+  // `active` is false while a touch could still turn out to be a page scroll.
+  const drag = useRef<{ startX: number; active: boolean } | null>(null);
 
   const caption = pos <= 20 ? captions[0] : pos >= 80 ? captions[2] : captions[1];
 
@@ -59,13 +60,30 @@ export function PortraitSlider({ serious, notSerious, captions }: PortraitSlider
       <div
         ref={frameRef}
         onPointerDown={(event) => {
-          dragging.current = true;
+          if (event.button !== 0) return; // not right/middle click
           event.currentTarget.setPointerCapture(event.pointerId);
+          // A mouse press moves the divider at once. A touch waits: it may be
+          // the start of a vertical page scroll, which the browser reports as
+          // pointercancel, and must not move the divider.
+          const active = event.pointerType !== "touch";
+          drag.current = { startX: event.clientX, active };
+          if (active) setFromPointer(event.clientX);
+        }}
+        onPointerMove={(event) => {
+          const state = drag.current;
+          if (!state) return;
+          if (!state.active) {
+            if (Math.abs(event.clientX - state.startX) < 8) return;
+            state.active = true;
+          }
           setFromPointer(event.clientX);
         }}
-        onPointerMove={(event) => dragging.current && setFromPointer(event.clientX)}
-        onPointerUp={() => (dragging.current = false)}
-        onPointerCancel={() => (dragging.current = false)}
+        onPointerUp={(event) => {
+          // A touch that never moved sideways is a tap: jump to it.
+          if (drag.current && !drag.current.active) setFromPointer(event.clientX);
+          drag.current = null;
+        }}
+        onPointerCancel={() => (drag.current = null)}
         className="relative aspect-[342/400] w-full cursor-ew-resize touch-pan-y select-none overflow-hidden border-2 border-ink bg-surface shadow-[3px_3px_0_0_rgb(var(--color-ink))] md:aspect-[272/330]"
       >
         <Image

@@ -140,7 +140,9 @@ export function Timeline({ stops }: { stops: TimelineStopData[] }) {
   // elsewhere on the page changes it.
   useEffect(() => {
     function openFromHash() {
-      const id = decodeURIComponent(window.location.hash.slice(1));
+      // Raw, not decodeURIComponent: anchor ids are plain slugs, and decoding
+      // a mangled hash ("#%") throws and takes the page down with it.
+      const id = window.location.hash.slice(1);
       if (!id || !stops.some((stop) => stop.anchorId === id)) return;
       setOpen((current) => new Set(current).add(id));
       // After the panel has started opening, so the offset is right.

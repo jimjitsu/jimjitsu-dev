@@ -87,3 +87,32 @@ test.describe("About — mobile", () => {
     expect(overflow).toBe(0);
   });
 });
+
+test.describe("About — robustness", () => {
+  test("a malformed URL hash does not crash the page", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto("/about#%");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  // The slider only renders once both portraits are uploaded in the CMS.
+  test("portrait slider ignores a right-click but follows a left-click", async ({ page }) => {
+    await page.goto("/about");
+    const slider = page.locator(".portrait-slider");
+    test.skip((await slider.count()) === 0, "no portrait pair in this CMS");
+
+    const range = slider.getByRole("slider");
+    const frame = slider.locator("div").first();
+    const box = (await frame.boundingBox())!;
+    const before = await range.inputValue();
+
+    await frame.click({ button: "right", position: { x: box.width * 0.9, y: box.height / 2 } });
+    await expect(range).toHaveValue(before);
+
+    await frame.click({ position: { x: box.width * 0.9, y: box.height / 2 } });
+    await expect(range).toHaveValue("90");
+  });
+});
