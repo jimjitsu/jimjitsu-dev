@@ -5,14 +5,19 @@ import {
   getFeaturedProjects,
   getPrimaryAuthor,
   getSiteSettings,
+  getStoryChapters,
   type SkillGroup,
 } from "@/lib/contentful";
-import { CONTACT_EMAIL, SITE_URL } from "@/lib/constants";
+import { getProfile, type Profile } from "@/lib/site-profile";
+import { SITE_URL } from "@/lib/constants";
 import { JsonLd } from "@/components/json-ld";
+import { JumpBar, type JumpBarItem } from "@/components/jump-bar";
 import { ProjectCard } from "@/components/project-card";
-import { BlogPostCard } from "@/components/blog-post-card";
 import { SectionHeader } from "@/components/section-header";
-import { SkillGroup as SkillGroupComponent } from "@/components/skill-group";
+import { SwipeCarousel } from "@/components/swipe-carousel";
+import { HomeSkills } from "@/components/home-skills";
+import { TldrCard } from "@/components/tldr-card";
+import { ResumeLink } from "@/components/resume-link";
 import {
   BowlingBallIcon,
   BowlingPinIcon,
@@ -30,7 +35,7 @@ export const metadata: Metadata = {
 const FALLBACK_HERO_TITLE = "Frontend developer";
 
 const FALLBACK_HERO_BIO =
-  "I specialize in frontend development with an eye for detail and an understanding of creative concerns, design systems, responsive designed sites, and developing with a focus on web performance and accessibility. Progressive enhancement, incremental improvements, and mobile-first development are my jam, I enjoy hard problems, and love elegant solutions.";
+  "I'm a frontend developer focused on performance, accessibility, and design systems. I build mobile-first, lean on progressive enhancement, and love incremental improvements. Hard problems and elegant solutions are my jam.";
 
 const FALLBACK_SKILLS: SkillGroup[] = [
   { label: "Languages", items: ["HTML", "CSS", "JavaScript", "TypeScript"] },
@@ -50,23 +55,30 @@ const FALLBACK_ATTRIBUTES: string[] = [
   "Freelance developer hiring and management",
 ];
 
+// Rotates through the three accent colors so the cards have a bowling-stripe rhythm.
+const ACCENT_CYCLE = ["red", "teal", "amber"] as const;
+
+type Projects = Awaited<ReturnType<typeof getFeaturedProjects>>["items"];
+type Posts = Awaited<ReturnType<typeof getAllBlogPosts>>["items"];
+type Chapters = Awaited<ReturnType<typeof getStoryChapters>>["items"];
+
 /**
- * Home page.
- * Each section is full-bleed so it can carry its own background color.
- * Inner content centers via mx-auto + max-w-* (spec §6.2).
+ * Home page: hero, jump bar, then six full-bleed sections on alternating
+ * backgrounds. The jump bar's ids are the section ids below.
  */
 export default async function HomePage() {
-  const [{ items: featuredProjects }, { items: recentPosts }, author, settings] = await Promise.all(
-    [
-      getFeaturedProjects(),
-      getAllBlogPosts().then((res) => ({ items: res.items.slice(0, 3) })),
+  const [{ items: projects }, { items: allPosts }, { items: chapters }, author, settings, profile] =
+    await Promise.all([
+      getFeaturedProjects({ limit: 3 }),
+      getAllBlogPosts(),
+      // Optional section: a Contentful error here (e.g. an environment without
+      // the storyChapter type) drops the section instead of failing the page.
+      getStoryChapters({ limit: 3 }).catch(() => ({ items: [] as Chapters })),
       getPrimaryAuthor(),
       getSiteSettings(),
-    ],
-  );
-
-  // Use the first paragraph of the author bio as the home snapshot blurb.
-  const bioSnippet = author?.fields.bio?.split(/\n\n/)[0] ?? null;
+      getProfile(),
+    ]);
+  const posts = allPosts.slice(0, 3);
 
   const socialLinks = author?.fields.socialLinks
     ? Object.values(author.fields.socialLinks as Record<string, string>)
@@ -84,130 +96,149 @@ export default async function HomePage() {
     "@type": "Person",
     name: author?.fields.name ?? "Jim Tierney",
     url: SITE_URL,
-    email: CONTACT_EMAIL,
+    email: profile.email,
     jobTitle: "Frontend Engineer",
     ...(socialLinks.length > 0 && { sameAs: socialLinks }),
   };
 
+  const jumpItems: JumpBarItem[] = [
+    { id: "tldr", label: "TL;DR" },
+    { id: "projects", label: "Projects" },
+    { id: "skills", label: "Skills" },
+    { id: "story", label: "My story" },
+    { id: "writing", label: "Writing" },
+    { id: "contact", label: "Contact" },
+  ];
+
   return (
-    <main>
+    <main className="flex flex-col">
       <JsonLd schema={websiteSchema} />
       <JsonLd schema={personSchema} />
-      <Section bg="base">
-        <HeroSection
-          title={settings?.fields.heroTitle ?? FALLBACK_HERO_TITLE}
-          bio={settings?.fields.heroBio ?? FALLBACK_HERO_BIO}
-        />
+
+      <HeroSection
+        title={settings?.fields.heroTitle ?? FALLBACK_HERO_TITLE}
+        bio={settings?.fields.heroBio ?? FALLBACK_HERO_BIO}
+      />
+
+      {/* After the hero at lg; below lg it is the chip row under the header. */}
+      <JumpBar items={jumpItems} className="max-lg:-order-1" />
+
+      <Section id="tldr" bg="surface" labelledBy="tldr-heading" className="lg:pb-[72px] lg:pt-16">
+        <div className="flex flex-col gap-6">
+          <p className="eyebrow flex items-center gap-2">
+            <BowlingBallIcon size={16} className="text-teal" />
+            The short version
+          </p>
+          <TldrCard profile={profile} />
+        </div>
       </Section>
 
-      <Section bg="surface">
-        <AboutSnapshotSection bio={bioSnippet} />
+      <Section id="projects" bg="base" labelledBy="projects-heading">
+        <FeaturedProjects projects={projects} />
       </Section>
 
-      <Section bg="base">
-        <FeaturedProjectsSection projects={featuredProjects} />
-      </Section>
-
-      <Section bg="base">
-        <RecentWritingSection posts={recentPosts} />
-      </Section>
-
-      <Section bg="surface">
-        <SkillsSection
-          skills={settings?.fields.skills ?? FALLBACK_SKILLS}
+      <Section id="skills" bg="surface" labelledBy="skills-heading">
+        <HomeSkills
+          headingId="skills-heading"
+          core={profile.coreSkills}
+          also={profile.alsoSkills}
+          groups={settings?.fields.skills ?? FALLBACK_SKILLS}
           attributes={settings?.fields.attributes ?? FALLBACK_ATTRIBUTES}
         />
       </Section>
 
-      <Section bg="base">
-        <ContactSection />
+      <Section id="story" bg="base" labelledBy="story-heading">
+        <LongVersion chapters={chapters} />
+      </Section>
+
+      <Section id="writing" bg="surface" labelledBy="writing-heading">
+        <RecentWriting posts={posts} />
+      </Section>
+
+      <Section id="contact" bg="base" labelledBy="contact-heading" className="lg:pb-24">
+        <Contact profile={profile} />
       </Section>
     </main>
   );
 }
 
+/** Inline padding shared by the hero and every section. */
+const SECTION_INLINE = "px-6 sm:px-8 lg:px-[clamp(48px,9vw,128px)]";
+
 /**
- * Full-bleed section wrapper. Lets each home-page section carry its own
- * background while keeping content boxed by an inner max-width container.
+ * Full-bleed section: carries its own background, boxes content at 896px, and
+ * is a jump-bar target (scroll margin clears the sticky bar; focusable so the
+ * jump bar can move focus with the scroll).
  */
-function Section({ children, bg }: { children: React.ReactNode; bg: "base" | "surface" }) {
-  const bgClass = bg === "surface" ? "bg-surface" : "bg-base";
+function Section({
+  id,
+  bg,
+  labelledBy,
+  className = "",
+  children,
+}: {
+  id: string;
+  bg: "base" | "surface";
+  labelledBy: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className={`${bgClass} border-b-2 border-ink/10 last:border-b-0`}>
-      <div className="mx-auto max-w-4xl px-6 py-20 sm:px-10 sm:py-24">{children}</div>
-    </div>
+    <section
+      id={id}
+      aria-labelledby={labelledBy}
+      tabIndex={-1}
+      className={`scroll-mt-[116px] border-t border-ink/10 py-14 outline-none lg:scroll-mt-[68px] lg:py-[88px] ${SECTION_INLINE} ${
+        bg === "surface" ? "bg-surface" : "bg-base"
+      } ${className}`}
+    >
+      <div className="mx-auto max-w-4xl">{children}</div>
+    </section>
   );
 }
 
 function HeroSection({ title, bio }: { title: string; bio: string }) {
   return (
-    <section aria-labelledby="hero-heading" className="relative flex flex-col gap-6">
-      {/* Decorative starburst floats behind the heading at low opacity. */}
-      <StarburstIcon
-        aria-hidden="true"
-        size={320}
-        className="pointer-events-none absolute -right-10 -top-10 text-amber/20"
-      />
-      <p className="eyebrow flex items-center gap-2">
-        <BowlingPinIcon size={16} className="text-red" />
-        Jim Tierney
-      </p>
-      <h1 id="hero-heading" className="display-heading">
-        {title}
-      </h1>
-      <p className="max-w-2xl text-base leading-relaxed text-ink-muted">{bio}</p>
-      <div className="flex flex-wrap gap-4">
-        <Link href="/projects" className="btn-primary">
-          See projects
-          <LaneArrowIcon size={14} className="rotate-90" />
-        </Link>
-        <Link href="/blog" className="btn-secondary">
-          Read the blog
-        </Link>
+    <section
+      aria-labelledby="hero-heading"
+      className={`overflow-hidden bg-base pb-12 pt-10 lg:pb-[72px] lg:pt-20 ${SECTION_INLINE}`}
+    >
+      <div className="relative mx-auto flex max-w-4xl flex-col gap-5 lg:gap-6">
+        {/* Decorative sparkles float behind the heading, clipped by the section. */}
+        <StarburstIcon
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-10 size-[260px] text-amber/20 lg:-right-10 lg:size-[320px]"
+        />
+        <p className="eyebrow relative flex items-center gap-2">
+          <BowlingPinIcon size={16} className="text-red" />
+          Jim Tierney · Frontend lead
+        </p>
+        <h1
+          id="hero-heading"
+          className="display-heading relative xl:text-[80px] xl:tracking-[-2px]"
+        >
+          {title}
+        </h1>
+        <p className="relative max-w-[640px] text-sm leading-[22px] text-ink-muted sm:text-[16px] sm:leading-[26px]">
+          {bio}
+        </p>
+        <div className="relative flex flex-col gap-4 sm:flex-row">
+          <Link href="/projects" className="btn-primary justify-center">
+            See projects
+            <LaneArrowIcon size={14} className="rotate-90" />
+          </Link>
+          <Link href="/about" className="btn-secondary justify-center">
+            Read my story
+          </Link>
+        </div>
       </div>
     </section>
   );
 }
 
-function AboutSnapshotSection({ bio }: { bio: string | null }) {
+function FeaturedProjects({ projects }: { projects: Projects }) {
   return (
-    <section aria-labelledby="about-heading" className="flex flex-col gap-4">
-      <p className="eyebrow flex items-center gap-2">
-        <BowlingBallIcon size={16} className="text-teal" />
-        About
-      </p>
-      <h2 id="about-heading" className="display-heading">
-        A bit about me.
-      </h2>
-      <p className="max-w-2xl text-base leading-relaxed text-ink-muted">
-        {bio ??
-          "Frontend engineer based in Milwaukee, WI. Over a decade building fast, accessible, component-driven UIs and the design systems that power them."}
-      </p>
-      <div className="flex flex-wrap gap-4 text-sm">
-        <Link
-          href="/about"
-          className="text-ink decoration-amber decoration-2 underline-offset-4 hover:underline"
-        >
-          More about me
-        </Link>
-        <a
-          href="/resume.pdf"
-          className="text-ink decoration-amber decoration-2 underline-offset-4 hover:underline"
-        >
-          Download resume
-        </a>
-      </div>
-    </section>
-  );
-}
-
-function FeaturedProjectsSection({
-  projects,
-}: {
-  projects: Awaited<ReturnType<typeof getFeaturedProjects>>["items"];
-}) {
-  return (
-    <section aria-labelledby="projects-heading" className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <SectionHeader
         id="projects-heading"
         eyebrow="Selected work"
@@ -215,31 +246,82 @@ function FeaturedProjectsSection({
         title="Featured projects."
         seeAllHref="/projects"
         seeAllLabel="All projects"
+        seeAllShortLabel="All"
       />
       {projects.length === 0 ? (
         <p className="text-sm text-ink-muted">
           Mark a few projects as <code>Featured</code> in Contentful to populate this section.
         </p>
       ) : (
-        <ul className="grid gap-6 sm:grid-cols-2">
-          {projects.map((project) => (
-            <li key={project.sys.id}>
-              <ProjectCard project={project} />
-            </li>
+        <SwipeCarousel className="sm:grid-cols-2 xl:grid-cols-3">
+          {projects.map((project, index) => (
+            <ProjectCard
+              key={project.sys.id}
+              project={project}
+              accent={ACCENT_CYCLE[index % ACCENT_CYCLE.length]}
+              text="outcome"
+              sizes="(min-width: 1280px) 300px, (min-width: 640px) 50vw, 300px"
+            />
           ))}
-        </ul>
+        </SwipeCarousel>
       )}
-    </section>
+    </div>
   );
 }
 
-function RecentWritingSection({
-  posts,
-}: {
-  posts: Awaited<ReturnType<typeof getAllBlogPosts>>["items"];
-}) {
+function LongVersion({ chapters }: { chapters: Chapters }) {
   return (
-    <section aria-labelledby="writing-heading" className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6">
+      <SectionHeader
+        id="story-heading"
+        eyebrow="The long version"
+        icon={<BowlingBallIcon size={16} className="text-teal" />}
+        title="How I got here."
+        seeAllHref="/about"
+        seeAllLabel="Read the full story"
+        seeAllDesktopOnly
+      />
+      {chapters.length > 0 && (
+        <ul className="grid gap-5 xl:grid-cols-3 xl:gap-6">
+          {chapters.map((chapter) => {
+            const { title, label, line, link } = chapter.fields;
+            const anchor = link && "fields" in link ? link.fields.anchorId : null;
+            return (
+              <li key={chapter.sys.id} className="flex">
+                <Link
+                  href={anchor ? `/about#${anchor}` : "/about"}
+                  className="flex w-full flex-col gap-2 border-2 border-ink bg-base p-5 transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+                >
+                  <span className="font-eyebrow text-[10px] font-bold uppercase tracking-[1.2px] text-ink-muted">
+                    {label}
+                  </span>
+                  <h3 className="font-display text-2xl leading-7 text-ink">{title}</h3>
+                  {line && <p className="text-[13px] leading-5 text-ink-muted">{line}</p>}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <Link href="/about" className="btn-secondary justify-center sm:hidden">
+        Read the full story <span aria-hidden="true">→</span>
+      </Link>
+    </div>
+  );
+}
+
+function formatPostDate(date: string) {
+  return new Date(date).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function RecentWriting({ posts }: { posts: Posts }) {
+  return (
+    <div className="flex flex-col gap-6">
       <SectionHeader
         id="writing-heading"
         eyebrow="From the blog"
@@ -247,74 +329,99 @@ function RecentWritingSection({
         title="Recent writing."
         seeAllHref="/blog"
         seeAllLabel="All posts"
+        seeAllShortLabel="All"
       />
       {posts.length === 0 ? (
         <p className="text-sm text-ink-muted">
           No blog posts yet — publish one in Contentful and it&apos;ll show up here.
         </p>
       ) : (
-        <ul className="grid gap-6">
-          {posts.map((post) => (
-            <li key={post.sys.id}>
-              <BlogPostCard post={post} />
-            </li>
-          ))}
+        <ul>
+          {posts.map((post) => {
+            const { title, slug, publishDate } = post.fields;
+            return (
+              <li key={post.sys.id} className="border-b border-ink/15">
+                <Link
+                  href={`/blog/${slug}`}
+                  className="group flex flex-col gap-1 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber sm:flex-row sm:items-center sm:gap-6"
+                >
+                  {publishDate && (
+                    <time
+                      dateTime={publishDate}
+                      className="shrink-0 font-eyebrow text-xs font-medium text-ink-muted sm:w-[120px]"
+                    >
+                      {formatPostDate(publishDate)}
+                    </time>
+                  )}
+                  <h3 className="min-w-0 flex-1 font-display text-xl leading-[26px] text-ink decoration-amber decoration-2 underline-offset-4 group-hover:underline">
+                    {title}
+                  </h3>
+                  <span
+                    aria-hidden="true"
+                    className="hidden font-eyebrow text-[16px] font-bold text-ink transition group-hover:translate-x-1 sm:inline"
+                  >
+                    →
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
-    </section>
+    </div>
   );
 }
 
-function SkillsSection({ skills, attributes }: { skills: SkillGroup[]; attributes: string[] }) {
+const CONTACT_CARD = "flex flex-col gap-3 border-2 border-ink bg-base p-6";
+
+function Contact({ profile }: { profile: Profile }) {
+  const projectMailto = `mailto:${profile.email}?subject=${encodeURIComponent("Freelance project")}`;
+
   return (
-    <section
-      id="skills"
-      aria-labelledby="skills-heading"
-      className="flex scroll-mt-20 flex-col gap-8"
-    >
-      <div className="flex flex-col gap-2">
-        <p className="eyebrow flex items-center gap-2">
-          <StarburstIcon size={16} className="text-teal" />
-          Toolkit
-        </p>
-        <h2 id="skills-heading" className="display-heading">
-          Skills &amp; tech.
-        </h2>
+    <div className="flex flex-col gap-6">
+      <SectionHeader
+        id="contact-heading"
+        eyebrow="Get in touch"
+        icon={<BowlingBallIcon size={16} className="text-red" />}
+        title="Let's talk."
+      />
+      <div className="grid gap-5 md:grid-cols-2 md:gap-6">
+        <div className={CONTACT_CARD}>
+          <h3 className="font-display text-[28px] leading-[30px] text-ink">Hiring full-time?</h3>
+          <p className="text-[13px] leading-5 text-ink-muted">
+            Resume, LinkedIn, and what kind of team I&apos;m looking for.
+          </p>
+          <div className="flex flex-wrap gap-2.5">
+            <ResumeLink href={profile.resumeUrl} placement="contact" className="btn-primary">
+              Download resume <span aria-hidden="true">↓</span>
+            </ResumeLink>
+            {profile.linkedinUrl && (
+              <a
+                href={profile.linkedinUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-secondary"
+              >
+                LinkedIn <span aria-hidden="true">↗</span>
+                <span className="sr-only">(opens in a new tab)</span>
+              </a>
+            )}
+          </div>
+        </div>
+        <div className={CONTACT_CARD}>
+          <h3 className="font-display text-[28px] leading-[30px] text-ink">
+            Have a freelance project?
+          </h3>
+          <p className="text-[13px] leading-5 text-ink-muted">
+            Tell me the scope, timeline and stack. I&apos;ll get back to you within a day.
+          </p>
+          <div className="flex flex-wrap gap-2.5">
+            <a href={projectMailto} className="btn-primary">
+              Email me about a project
+            </a>
+          </div>
+        </div>
       </div>
-
-      <dl className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {skills.map(({ label, items }) => (
-          <SkillGroupComponent key={label} label={label} items={items} />
-        ))}
-      </dl>
-
-      <ul className="grid gap-2 text-sm text-ink-muted sm:grid-cols-2">
-        {attributes.map((attr) => (
-          <li key={attr}>{attr}</li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function ContactSection() {
-  return (
-    <section aria-labelledby="contact-heading" className="flex flex-col gap-4">
-      <p className="eyebrow flex items-center gap-2">
-        <BowlingBallIcon size={16} className="text-red" />
-        Get in touch
-      </p>
-      <h2 id="contact-heading" className="display-heading">
-        Say hi.
-      </h2>
-      <p className="text-base text-ink-muted">
-        <a
-          href={`mailto:${CONTACT_EMAIL}`}
-          className="text-ink decoration-amber decoration-2 underline-offset-4 hover:underline"
-        >
-          {CONTACT_EMAIL}
-        </a>
-      </p>
-    </section>
+    </div>
   );
 }
