@@ -54,6 +54,8 @@ All pages live in `src/app/` using the Next.js App Router. There are two shells,
 
 **Home** (`src/app/page.tsx`) is the hero plus six full-bleed sections whose ids (`tldr`, `projects`, `skills`, `story`, `writing`, `contact`) are the targets of `JumpBar` (`src/components/jump-bar.tsx`) — a sticky scroll-spy nav that is an ink bar at `lg` and a chip row under the mobile header below it. Adding or renaming a section means updating the `jumpItems` list. `text-base` is ambiguous here (font size _and_ the `base` colour): use `text-[rgb(var(--color-base))]` for the colour.
 
+**About** (`src/app/about/page.tsx`) is one 768px column: portrait + intro, the career `Timeline` (`src/components/timeline.tsx`, client — stops collapse by default, the one named in the URL hash opens; each stop's id is `timelineStop.anchorId`, which Home's story chapters deep-link to), principles, photos and the objective quote. `PortraitSlider` only renders when both `aboutPage` portraits exist; otherwise a single still (serious portrait, else the author avatar) is shown. Both components ship a `<noscript>` rule so content is visible without JS.
+
 `RootLayout` wraps children in `lg:pl-72` so page content clears the fixed sidebar on desktop, and adds bottom padding below `lg` to clear the action bar.
 
 ### Contentful integration
