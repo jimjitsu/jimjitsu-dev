@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { lockBodyScroll } from "@/lib/scroll-lock";
 import { useChat } from "./chat-provider";
 
 interface SidebarShellProps {
@@ -13,6 +14,9 @@ interface SidebarShellProps {
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Matches Tailwind's `lg` — where the drawer becomes the permanent rail. */
+const DESKTOP_QUERY = "(min-width: 1024px)";
 
 /**
  * Client wrapper for the sidebar. At `lg` and up the aside is a permanent rail;
@@ -48,14 +52,21 @@ export function SidebarShell({ children, statusShortText }: SidebarShellProps) {
     if (chatOpen) setOpen(false);
   }, [chatOpen]);
 
+  // Growing past `lg` (rotation, resize) turns the drawer into the rail, which
+  // has no close button or scrim — so drop the drawer state with it.
+  useEffect(() => {
+    const mql = window.matchMedia(DESKTOP_QUERY);
+    const onChange = () => {
+      if (mql.matches) setOpen(false);
+    };
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+
   // Lock body scroll while the mobile drawer is open.
   useEffect(() => {
     if (!open) return;
-    const original = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = original;
-    };
+    return lockBodyScroll();
   }, [open]);
 
   // Focus trap: move focus into the drawer when it opens and cycle
@@ -93,7 +104,7 @@ export function SidebarShell({ children, statusShortText }: SidebarShellProps) {
   return (
     <>
       {/* Mobile header — sticky, below lg only. */}
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-2.5 border-b-2 border-ink bg-base px-4 lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-2.5 border-b-2 border-ink bg-base pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] lg:hidden">
         <Link href="/" className="flex min-w-0 flex-1 items-center gap-2.5">
           <picture className="size-9 shrink-0 border-2 border-ink">
             <source srcSet="/jim-jitsu-jpg-inv-2.jpg" media="(prefers-color-scheme: dark)" />
@@ -152,7 +163,12 @@ export function SidebarShell({ children, statusShortText }: SidebarShellProps) {
         role={open ? "dialog" : undefined}
         aria-modal={open ? true : undefined}
         aria-label="Site navigation"
-        className={`fixed inset-y-0 left-0 z-50 flex w-[304px] flex-col overflow-y-auto border-r-2 border-ink bg-white transition-[transform,visibility] duration-200 ease-out lg:visible lg:w-72 lg:translate-x-0 dark:bg-black ${
+        // Following a link closes the drawer. The pathname effect above misses
+        // same-page links (/#skills on Home, the logo on Home).
+        onClick={(e) => {
+          if ((e.target as Element).closest("a[href]")) setOpen(false);
+        }}
+        className={`fixed inset-y-0 left-0 z-50 flex w-[304px] flex-col overflow-y-auto border-r-2 border-ink bg-white pl-[env(safe-area-inset-left)] transition-[transform,visibility] duration-200 ease-out lg:visible lg:w-72 lg:translate-x-0 lg:pl-0 dark:bg-black ${
           open
             ? "visible translate-x-0 shadow-[4px_0_0_0_rgb(var(--color-ink))]"
             : "invisible -translate-x-full"

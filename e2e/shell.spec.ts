@@ -17,7 +17,13 @@ test.describe("Shell — desktop sidebar", () => {
   test("pins Resume and Email in the sidebar; mobile chrome is hidden", async ({ page }) => {
     await page.goto("/");
     const sidebar = page.locator("#site-sidebar");
-    await expect(sidebar.getByRole("link", { name: /Resume/ })).toHaveAttribute("download", "");
+    // Bundled resume downloads; a CMS asset is cross-origin and opens in a new tab.
+    const resume = sidebar.getByRole("link", { name: /Resume/ });
+    if ((await resume.getAttribute("href"))?.startsWith("/")) {
+      await expect(resume).toHaveAttribute("download", "");
+    } else {
+      await expect(resume).toHaveAttribute("target", "_blank");
+    }
     await expect(sidebar.getByRole("link", { name: "Email me" })).toHaveAttribute(
       "href",
       /^mailto:/,
@@ -75,6 +81,27 @@ test.describe("Shell — mobile header + drawer", () => {
       .click();
     await expect(page).toHaveURL(/\/about$/);
     await expect(page.getByRole("dialog", { name: "Site navigation" })).toHaveCount(0);
+  });
+
+  test("a same-page link in the drawer closes it", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open menu" }).click();
+    const drawer = page.getByRole("dialog", { name: "Site navigation" });
+    await drawer.getByRole("link", { name: "Skills" }).click();
+    await expect(page).toHaveURL(/\/#skills$/);
+    await expect(drawer).toHaveCount(0);
+    await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
+  });
+
+  test("growing past the lg breakpoint drops the drawer state", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(page.getByRole("dialog", { name: "Site navigation" })).toBeVisible();
+
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await expect(page.getByRole("dialog", { name: "Site navigation" })).toHaveCount(0);
+    await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
+    await expect(page.locator("#site-sidebar")).toBeVisible();
   });
 
   test("page content clears the fixed action bar", async ({ page }) => {

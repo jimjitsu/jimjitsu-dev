@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { lockBodyScroll } from "@/lib/scroll-lock";
 import { BowlingPinIcon } from "./icons";
 
 /* -------------------------------------------------------------------------- */
@@ -44,6 +45,8 @@ interface OpenChatOptions {
 
 interface ChatContextValue {
   open: boolean;
+  /** A reply is pending; a new question would be dropped until it lands. */
+  loading: boolean;
   suggestions: string[];
   openChat: (opts?: OpenChatOptions) => void;
   closeChat: () => void;
@@ -69,6 +72,7 @@ const FOCUSABLE =
 
 const ChatContext = createContext<ChatContextValue>({
   open: false,
+  loading: false,
   suggestions: [],
   openChat: () => {},
   closeChat: () => {},
@@ -343,8 +347,27 @@ export function ChatProvider({ children, suggestions, email }: ChatProviderProps
   // Focus the textarea when the panel opens and again when it re-enables after
   // a send (disabled={loading} ejects focus, stranding keyboard users).
   useEffect(() => {
-    if (open && !loading) textareaRef.current?.focus();
-  }, [open, loading]);
+    if (!open) return;
+    const panel = panelRef.current;
+    const active = document.activeElement;
+    const inside = Boolean(panel && active && panel.contains(active));
+
+    if (isDesktop) {
+      // The flyout is non-modal: don't pull focus out of a field elsewhere on
+      // the page that the visitor is in the middle of typing in.
+      const typingElsewhere =
+        !inside &&
+        (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) &&
+        active.value !== "";
+      if (!loading && !typingElsewhere) textareaRef.current?.focus();
+      return;
+    }
+
+    // The sheet is modal, so focus has to be inside it even while the textarea
+    // is disabled (opened with a question already sent).
+    if (!loading) textareaRef.current?.focus();
+    else if (!inside) panel?.focus();
+  }, [open, loading, isDesktop]);
 
   // Clear any pending Stranger reveal on unmount.
   useEffect(() => {
@@ -356,11 +379,7 @@ export function ChatProvider({ children, suggestions, email }: ChatProviderProps
   // The sheet is modal: lock body scroll behind it. The desktop flyout isn't.
   useEffect(() => {
     if (!open || isDesktop) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
+    return lockBodyScroll();
   }, [open, isDesktop]);
 
   // Escape closes both. The sheet also traps focus; focusables are recomputed
@@ -381,11 +400,16 @@ export function ChatProvider({ children, suggestions, email }: ChatProviderProps
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
 
-      if (e.shiftKey && document.activeElement === first) {
+      // Focus escaped the sheet (or never got in): pull it back.
+      if (!panel.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      } else if (e.shiftKey && (active === first || active === panel)) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (!e.shiftKey && active === last) {
         e.preventDefault();
         first.focus();
       }
@@ -447,15 +471,15 @@ export function ChatProvider({ children, suggestions, email }: ChatProviderProps
   };
 
   const context = useMemo(
-    () => ({ open, suggestions, openChat, closeChat }),
-    [open, suggestions, openChat, closeChat],
+    () => ({ open, loading, suggestions, openChat, closeChat }),
+    [open, loading, suggestions, openChat, closeChat],
   );
 
   const charCount = input.length;
 
   const panelClass = isDesktop
     ? "fixed left-[304px] z-40 w-[380px] shadow-[4px_4px_0_0_rgb(var(--color-ink))]"
-    : `fixed inset-x-0 bottom-0 z-[61] ${hasUserMessage ? "h-[90dvh]" : "max-h-[90dvh]"}`;
+    : `fixed inset-x-0 bottom-0 z-[61] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${hasUserMessage ? "h-[90dvh]" : "max-h-[90dvh]"}`;
 
   const panelStyle: React.CSSProperties = isDesktop
     ? { top: flyoutTop, maxHeight: `min(520px, calc(100dvh - ${flyoutTop}px - 16px))` }
@@ -485,8 +509,9 @@ export function ChatProvider({ children, suggestions, email }: ChatProviderProps
           role="dialog"
           aria-label="Chat with Jimbo-t"
           aria-modal={isDesktop ? undefined : true}
+          tabIndex={-1}
           style={panelStyle}
-          className={`chat-panel-enter flex flex-col border-2 border-ink bg-base ${panelClass}`}
+          className={`chat-panel-enter flex flex-col border-2 border-ink bg-base outline-none ${panelClass}`}
         >
           {/* Amber accent bar */}
           <div className="h-2 flex-shrink-0 bg-amber" />

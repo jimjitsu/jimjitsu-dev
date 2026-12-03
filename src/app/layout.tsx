@@ -12,6 +12,8 @@ import { Analytics } from "@vercel/analytics/next";
 
 export const viewport: Viewport = {
   // Lets the bottom action bar pad itself with env(safe-area-inset-bottom).
+  // `cover` also drops the browser's own side insets in landscape, so the
+  // header, action bar, drawer, chat sheet and page wrapper add them back.
   viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#F5EFE0" },
@@ -87,7 +89,7 @@ export default async function RootLayout({
           <div
             id="main-content"
             tabIndex={-1}
-            className="pb-[calc(74px+env(safe-area-inset-bottom))] outline-none lg:pb-0 lg:pl-72"
+            className="pb-[calc(74px+env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] outline-none lg:pb-0 lg:pl-72"
           >
             {children}
           </div>

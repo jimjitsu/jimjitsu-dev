@@ -48,7 +48,7 @@ test.describe("Runtime health", () => {
     await page.goto("/");
 
     // Interactivity intact: a sidebar chip still opens the chat panel.
-    await page.getByRole("button", { name: "Strongest skills?" }).click();
+    await page.locator("[data-jimbo-inline] ul button").first().click();
     await expect(page.getByRole("dialog", { name: "Chat with Jimbo-t" })).toBeVisible();
     expect(hydrationErrors, hydrationErrors.join("\n")).toEqual([]);
   });

@@ -19,7 +19,7 @@ export function MobileActionBar({ resumeUrl, email }: MobileActionBarProps) {
     <div
       role="group"
       aria-label="Quick actions"
-      className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t-2 border-ink bg-base px-3 pb-[calc(14px+env(safe-area-inset-bottom))] pt-2.5 lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 flex gap-2 border-t-2 border-ink bg-base pb-[calc(14px+env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2.5 lg:hidden"
     >
       <ResumeLink
         href={resumeUrl}

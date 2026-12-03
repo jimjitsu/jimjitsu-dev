@@ -278,9 +278,11 @@ export async function getFeaturedProjects(
     content_type: "project",
     "fields.featured": true,
     order: ["fields.order", "-fields.publishDate"],
-    limit: opts.limit ?? 4,
+    // Not `limit: opts.limit`: coming-soon stubs are dropped below, and one
+    // inside the first page would leave the list short.
+    limit: 1000,
   });
-  return { items: res.items.filter(isListedProject) };
+  return { items: res.items.filter(isListedProject).slice(0, opts.limit ?? 4) };
 }
 
 export async function getPrimaryAuthor(opts: { draft?: boolean } = {}) {

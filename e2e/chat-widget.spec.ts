@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const MOCK_JIMBOT_ONLY = {
   jimbot: {
@@ -27,11 +27,25 @@ const mockChat = (page: Page, body: unknown, status = 200) =>
 const dialog = (page: Page) => page.getByRole("dialog", { name: "Chat with Jimbo-t" });
 const inlineInput = (page: Page) => page.getByRole("textbox", { name: "Ask Jimbo-t about Jim" });
 
+// Chip labels come from Contentful (siteProfile.jimboSuggestions), so tests
+// find chips by position and read the label off the element.
+const sidebarChip = (page: Page, index = 0) =>
+  page.locator("[data-jimbo-inline] ul button").nth(index);
+const chipLabel = async (page: Page, index = 0) =>
+  (await sidebarChip(page, index).textContent())!.trim();
+
+/** Resume downloads when bundled; a CMS asset is cross-origin, so it opens in a new tab. */
+async function expectResumeLink(link: Locator) {
+  const href = await link.getAttribute("href");
+  if (href?.startsWith("/")) await expect(link).toHaveAttribute("download", "");
+  else await expect(link).toHaveAttribute("target", "_blank");
+}
+
 test.describe("Jimbo-t — desktop sidebar box + flyout", () => {
   test("sidebar box shows the input and suggestion chips; no floating button", async ({ page }) => {
     await page.goto("/");
     await expect(inlineInput(page)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Strongest skills?" })).toBeVisible();
+    await expect(sidebarChip(page)).toBeVisible();
     await expect(page.getByRole("button", { name: "Ask Jimbo-t", exact: true })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Open chat with Jimbo-t" })).toHaveCount(0);
     await expect(dialog(page)).toHaveCount(0);
@@ -56,16 +70,45 @@ test.describe("Jimbo-t — desktop sidebar box + flyout", () => {
     await mockChat(page, MOCK_JIMBOT_ONLY);
     await page.goto("/");
 
-    await page.getByRole("button", { name: "Proudest project?" }).click();
+    const label = await chipLabel(page, 1);
+    await sidebarChip(page, 1).click();
 
-    await expect(dialog(page).getByText("Proudest project?")).toBeVisible();
+    await expect(dialog(page).getByText(label)).toBeVisible();
     await expect(dialog(page).getByText("Yeah, React is kind of my thing, man.")).toBeVisible();
+  });
+
+  test("sidebar box won't take a question while a reply is pending", async ({ page }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await page.route("/api/chat", async (route) => {
+      await gate;
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify(MOCK_JIMBOT_ONLY),
+      });
+    });
+    await page.goto("/");
+
+    await sidebarChip(page).click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(sidebarChip(page, 1)).toBeDisabled();
+
+    // A follow-up typed meanwhile is kept, not swallowed, and focus stays put.
+    await inlineInput(page).fill("And another thing");
+    await inlineInput(page).press("Enter");
+    await expect(inlineInput(page)).toHaveValue("And another thing");
+
+    release();
+    await expect(dialog(page).getByText("Yeah, React is kind of my thing, man.")).toBeVisible();
+    await expect(sidebarChip(page, 1)).toBeEnabled();
+    await expect(inlineInput(page)).toBeFocused();
+    await expect(inlineInput(page)).toHaveValue("And another thing");
   });
 
   test("flyout sits beside the sidebar", async ({ page }) => {
     await mockChat(page, MOCK_JIMBOT_ONLY);
     await page.goto("/");
-    await page.getByRole("button", { name: "Strongest skills?" }).click();
+    await sidebarChip(page).click();
 
     const box = await dialog(page).boundingBox();
     expect(box?.x).toBe(304);
@@ -75,7 +118,7 @@ test.describe("Jimbo-t — desktop sidebar box + flyout", () => {
   test("closes via the close button and returns focus to the sidebar input", async ({ page }) => {
     await mockChat(page, MOCK_JIMBOT_ONLY);
     await page.goto("/");
-    await page.getByRole("button", { name: "Strongest skills?" }).click();
+    await sidebarChip(page).click();
     await expect(dialog(page)).toBeVisible();
 
     await page.getByRole("button", { name: "Close chat" }).click();
@@ -87,12 +130,12 @@ test.describe("Jimbo-t — desktop sidebar box + flyout", () => {
     await mockChat(page, MOCK_JIMBOT_ONLY);
     await page.goto("/");
 
-    await page.getByRole("button", { name: "Strongest skills?" }).click();
+    await sidebarChip(page).click();
     await expect(dialog(page)).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(dialog(page)).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Strongest skills?" }).click();
+    await sidebarChip(page).click();
     await expect(dialog(page)).toBeVisible();
     await page.mouse.click(1100, 600);
     await expect(dialog(page)).toHaveCount(0);
@@ -144,7 +187,7 @@ test.describe("Jimbo-t — mobile action bar + sheet", () => {
   test("action bar offers Resume, Email and Ask Jimbo-t", async ({ page }) => {
     await page.goto("/");
     const bar = page.getByRole("group", { name: "Quick actions" });
-    await expect(bar.getByRole("link", { name: /Resume/ })).toHaveAttribute("download", "");
+    await expectResumeLink(bar.getByRole("link", { name: /Resume/ }));
     await expect(bar.getByRole("link", { name: "Email" })).toHaveAttribute("href", /^mailto:/);
     await expect(askButton(page)).toBeVisible();
   });
@@ -156,7 +199,7 @@ test.describe("Jimbo-t — mobile action bar + sheet", () => {
     await expect(dialog(page)).toBeVisible();
     await expect(dialog(page)).toHaveAttribute("aria-modal", "true");
     await expect(dialog(page)).toContainText("Jim Tierney's digital twin");
-    await expect(dialog(page).getByRole("button", { name: "Strongest skills?" })).toBeVisible();
+    await expect(dialog(page).getByRole("button", { name: await chipLabel(page) })).toBeVisible();
     await expect(dialog(page).getByRole("button", { name: "Send" })).toBeDisabled();
   });
 
@@ -169,7 +212,7 @@ test.describe("Jimbo-t — mobile action bar + sheet", () => {
     await dialog(page).getByRole("button", { name: "Send" }).click();
 
     await expect(dialog(page).getByText("Yeah, React is kind of my thing, man.")).toBeVisible();
-    await expect(dialog(page).getByRole("button", { name: "Strongest skills?" })).toHaveCount(0);
+    await expect(dialog(page).getByRole("button", { name: await chipLabel(page) })).toHaveCount(0);
   });
 
   test("Escape closes the sheet and returns focus to Ask Jimbo-t", async ({ page }) => {
@@ -190,9 +233,57 @@ test.describe("Jimbo-t — mobile action bar + sheet", () => {
     const drawer = page.getByRole("dialog", { name: "Site navigation" });
     await expect(drawer).toBeVisible();
 
-    await drawer.getByRole("button", { name: "Proudest project?" }).click();
+    const label = await chipLabel(page, 1);
+    await sidebarChip(page, 1).click();
 
-    await expect(dialog(page).getByText("Proudest project?")).toBeVisible();
+    await expect(dialog(page).getByText(label)).toBeVisible();
     await expect(drawer).toHaveCount(0);
+  });
+
+  test("drawer → sheet → close leaves the page scrollable", async ({ page }) => {
+    await mockChat(page, MOCK_JIMBOT_ONLY);
+    await page.goto("/");
+
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await expect(page.getByRole("dialog", { name: "Site navigation" })).toBeVisible();
+    await sidebarChip(page).click();
+    await expect(dialog(page)).toBeVisible();
+    // Still locked behind the modal sheet after the drawer lets go.
+    await expect(page.locator("body")).toHaveCSS("overflow", "hidden");
+
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
+  });
+
+  test("a sheet opened with a question already sent holds focus while loading", async ({
+    page,
+  }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    await page.route("/api/chat", async (route) => {
+      await gate;
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify(MOCK_JIMBOT_ONLY),
+      });
+    });
+    await page.goto("/");
+
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await sidebarChip(page).click();
+    await expect(dialog(page)).toBeVisible();
+
+    const focusInSheet = () =>
+      page.evaluate(() =>
+        Boolean(document.activeElement?.closest('[role="dialog"][aria-label="Chat with Jimbo-t"]')),
+      );
+    await expect.poll(focusInSheet).toBe(true);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    expect(await focusInSheet()).toBe(true);
+
+    release();
+    await expect(dialog(page).getByRole("textbox", { name: "Message Jimbo-t" })).toBeFocused();
   });
 });

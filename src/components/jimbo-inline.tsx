@@ -8,13 +8,14 @@ import { useChat } from "./chat-provider";
  * opens the chat (flyout on desktop, sheet on mobile) with it already sent.
  */
 export function JimboInline() {
-  const { openChat, suggestions } = useChat();
+  const { openChat, suggestions, loading } = useChat();
   const [value, setValue] = useState("");
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const ask = (message: string) => {
-    if (!message.trim()) return;
+    // While a reply is pending the chat drops new questions, so keep the text.
+    if (!message.trim() || loading) return;
     openChat({ message, opener: inputRef.current, anchor: boxRef.current });
     setValue("");
   };
@@ -53,7 +54,7 @@ export function JimboInline() {
           />
           <button
             type="submit"
-            disabled={!value.trim()}
+            disabled={loading || !value.trim()}
             aria-label="Ask Jimbo-t"
             className="inline-flex size-7 shrink-0 items-center justify-center bg-ink font-eyebrow text-xs font-bold text-[rgb(var(--color-base))] disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -68,7 +69,8 @@ export function JimboInline() {
                 <button
                   type="button"
                   onClick={() => ask(s)}
-                  className="min-h-11 border border-ink bg-surface px-3 py-1.5 text-left font-mono text-xs text-ink transition-colors hover:bg-ink hover:text-[rgb(var(--color-base))] lg:min-h-0"
+                  disabled={loading}
+                  className="min-h-11 border border-ink bg-surface px-3 py-1.5 text-left font-mono text-xs text-ink transition-colors hover:bg-ink hover:text-[rgb(var(--color-base))] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-surface disabled:hover:text-ink lg:min-h-0"
                 >
                   {s}
                 </button>
