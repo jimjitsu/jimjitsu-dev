@@ -30,6 +30,19 @@ export const AccentAmber: Story = {
   args: { project: mockProject(), accent: "amber" },
 };
 
+/** Home variant: one-line outcome plus the role · platform line. */
+export const Outcome: Story = {
+  args: {
+    project: mockProject({
+      outcome: "Editors build story pages without a developer for every new layout.",
+      role: "Lead Frontend Developer",
+      platform: "Kentico",
+    }),
+    accent: "teal",
+    text: "outcome",
+  },
+};
+
 export const NoImage: Story = {
   args: { project: mockProject({ coverImage: undefined as never }), accent: "red" },
 };
