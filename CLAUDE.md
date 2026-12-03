@@ -21,6 +21,7 @@ pnpm test:e2e:ui          # Playwright UI mode
 # Contentful migrations
 pnpm contentful:migrate:initial                        # run 0001-initial-content-types.cjs
 node scripts/run-migration.cjs migrations/<file>.cjs   # run any migration directly
+pnpm contentful:seed:redesign                          # seed redesign entries (idempotent; skips existing)
 ```
 
 **Testing layout:**
@@ -54,6 +55,7 @@ All pages live in `src/app/` using the Next.js App Router. The persistent sideba
 All CMS logic lives in `src/lib/contentful.ts`. Key patterns:
 
 - **TypeScript skeletons** (`ProjectSkeleton`, `BlogPostSkeleton`, etc.) mirror the content types defined in `migrations/0001-initial-content-types.cjs`. If you add a field in a migration, add it to the skeleton.
+- **Coming-soon projects** (`project.comingSoon`) are stubs with no cover, summary or detail page. `getAllProjects`, `getFeaturedProjects` and `getProjectBySlug` exclude them (`isListedProject`); they only surface as "soon" chips through `timelineStop.projects`.
 - **Two clients** — delivery (published) and preview (drafts), both lazily created. Always go through `getClient(draft?)` rather than importing clients directly, so pages can opt into preview mode.
 - **Lazy init / graceful degradation** — importing the module never throws. `getClient()` returns `null` when the required env vars are absent, and the fetch helpers degrade to empty results (`{ items: [] }` / `null`). This lets `next build` and CI on Dependabot/fork PRs (which don't get repo secrets) succeed against a content-less CMS. Copy `.env.local.example` to `.env.local` for real content locally.
 - Environment vars use `CONTENTFUL_ENVIRONMENT` (defaults to `master`). The active environment for this project is `jimjitsu-dev`.

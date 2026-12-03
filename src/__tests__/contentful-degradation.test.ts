@@ -14,13 +14,28 @@ describe("Contentful graceful degradation without env", () => {
     vi.stubEnv("CONTENTFUL_DELIVERY_TOKEN", "");
     vi.resetModules();
 
-    const { getClient, getAllProjects, getAllBlogPosts, getProjectBySlug, getSiteSettings } =
-      await import("@/lib/contentful");
+    const {
+      getClient,
+      getAllProjects,
+      getAllBlogPosts,
+      getProjectBySlug,
+      getSiteSettings,
+      getSiteProfile,
+      getTimelineStops,
+      getStoryChapters,
+      getPrinciples,
+      getAboutPage,
+    } = await import("@/lib/contentful");
 
     expect(getClient()).toBeNull();
     expect((await getAllProjects()).items).toEqual([]);
     expect((await getAllBlogPosts()).items).toEqual([]);
     expect(await getProjectBySlug("anything")).toBeNull();
     expect(await getSiteSettings()).toBeNull();
+    expect(await getSiteProfile()).toBeNull();
+    expect((await getTimelineStops()).items).toEqual([]);
+    expect((await getStoryChapters()).items).toEqual([]);
+    expect((await getPrinciples()).items).toEqual([]);
+    expect(await getAboutPage()).toBeNull();
   });
 });
