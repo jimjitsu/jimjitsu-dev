@@ -96,6 +96,56 @@
   }
 }
 
+/* Portrait slider range: 2px ink track, amber thumb with an ink border. */
+.portrait-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+.portrait-range::-webkit-slider-runnable-track {
+  height: 2px;
+  background: rgb(var(--color-ink));
+}
+.portrait-range::-moz-range-track {
+  height: 2px;
+  background: rgb(var(--color-ink));
+}
+.portrait-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -8px;
+  border: 2px solid rgb(var(--color-ink));
+  border-radius: 9999px;
+  background: rgb(var(--color-amber));
+}
+.portrait-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgb(var(--color-ink));
+  border-radius: 9999px;
+  background: rgb(var(--color-amber));
+}
+@media (min-width: 768px) {
+  .portrait-range::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+    margin-top: -7px;
+  }
+  .portrait-range::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+  }
+}
+.portrait-range:focus-visible {
+  outline: 2px solid rgb(var(--color-amber));
+  outline-offset: 4px;
+}
+
 @keyframes chat-panel-enter {
   from {
     opacity: 0;
