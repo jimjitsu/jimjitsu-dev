@@ -35,7 +35,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Closed: Story = {
-  args: { children: <NavPlaceholder /> },
+  args: { children: <NavPlaceholder />, statusShortText: "Open to work" },
 };
 
 export const Open: Story = {
@@ -46,7 +46,7 @@ export const Open: Story = {
   play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: /open menu/i }));
-    await expect(canvas.getByRole("complementary")).toBeVisible();
+    await expect(canvas.getByRole("dialog", { name: /site navigation/i })).toBeVisible();
   },
 };
 
@@ -58,7 +58,7 @@ export const EscapeToClose: Story = {
   play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: /open menu/i }));
-    const sidebar = canvas.getByRole("complementary");
+    const sidebar = canvas.getByRole("dialog", { name: /site navigation/i });
     await expect(sidebar).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await expect(sidebar).not.toHaveClass("translate-x-0");

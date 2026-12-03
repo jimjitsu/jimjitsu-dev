@@ -42,6 +42,15 @@ describe("coming-soon projects are excluded from project fetchers", () => {
     expect(items.map((p) => p.fields.slug)).toEqual(["a"]);
   });
 
+  it("getFeaturedProjects applies its limit after dropping comingSoon entries", async () => {
+    getEntries.mockResolvedValue({
+      items: [project("soon", true), project("a"), project("b"), project("c")],
+    });
+    const { getFeaturedProjects } = await import("@/lib/contentful");
+    const { items } = await getFeaturedProjects({ limit: 2 });
+    expect(items.map((p) => p.fields.slug)).toEqual(["a", "b"]);
+  });
+
   it("getProjectBySlug returns null for a comingSoon entry", async () => {
     getEntries.mockResolvedValue({ items: [project("soon", true)] });
     const { getProjectBySlug } = await import("@/lib/contentful");

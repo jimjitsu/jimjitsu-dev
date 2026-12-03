@@ -1,80 +1,84 @@
 import Link from "next/link";
 import { getSiteSettings } from "@/lib/contentful";
+import { getProfile } from "@/lib/site-profile";
 import { BowlingBallIcon } from "./icons";
-import { CONTACT_EMAIL } from "@/lib/constants";
+import { JimboInline } from "./jimbo-inline";
+import { ResumeLink } from "./resume-link";
+import { SidebarNav } from "./sidebar-nav";
 
-const FALLBACK_NAV = [
-  { label: "Home", href: "/" },
-  { label: "Projects", href: "/projects" },
-  { label: "Blog", href: "/blog" },
-  { label: "About", href: "/about" },
-];
-
+/**
+ * Sidebar v2 — identity, availability, the Jimbo-t front door, the
+ * short/long nav tracks, and Resume + Email pinned to the bottom.
+ * Server component; rendered inside SidebarShell (desktop rail / mobile drawer).
+ */
 export async function Sidebar() {
-  const settings = await getSiteSettings();
-  const navLinks = settings?.fields.navLinks?.length ? settings.fields.navLinks : FALLBACK_NAV;
-  const social = settings?.fields.socialLinks ?? {};
-  const socialEntries = Object.entries(social);
+  const [settings, profile] = await Promise.all([getSiteSettings(), getProfile()]);
+  const socialEntries = Object.entries(settings?.fields.socialLinks ?? {});
 
   return (
-    <div className="flex h-full flex-col">
-      {/* Logo — full-bleed at top, no padding. Image is square; renders as
-          a square block at the sidebar's full width. */}
-      <Link href="/" aria-label="Jim Tierney — home" className="block">
+    <div className="flex min-h-full flex-col">
+      {/* Logo — full-bleed crop of the square art. */}
+      <Link href="/" aria-label="Jim Tierney — home" className="block shrink-0">
         <picture>
           <source srcSet="/jim-jitsu-jpg-inv-2.jpg" media="(prefers-color-scheme: dark)" />
           <img
             src="/jim-jitsu-jpg-2.jpg"
-            alt="Jim Tierney"
+            alt=""
             width={600}
             height={600}
-            className="h-auto w-full"
+            className="h-[140px] w-full object-cover"
           />
         </picture>
       </Link>
 
-      {/* Everything below the logo gets the standard padding. */}
-      <div className="flex flex-1 flex-col px-6 pb-8 pt-6">
-        {/* Intro line. */}
-        <div className="flex flex-col gap-1.5">
-          <p className="font-display text-3xl leading-none tracking-tight text-ink">Jim Tierney</p>
-          <p className="text-sm leading-snug text-ink-muted">
-            {settings?.fields.sidebarBio ??
-              "Frontend developer, jiu jitsu practitioner, and occasional artist of the non-martial variety in Milwaukee, WI"}
-          </p>
+      <div className="flex flex-1 flex-col gap-4 px-6 pb-5 pt-[18px]">
+        {/* Identity */}
+        <div className="flex flex-col gap-1">
+          <Link href="/" className="font-display text-3xl leading-none text-ink">
+            Jim Tierney
+          </Link>
+          <p className="text-xs leading-[1.4] text-ink-muted">{profile.roleLine}</p>
         </div>
 
-        <hr className="my-8 border-0 border-t-2 border-surface" />
+        {/* Availability — omitted entirely when hidden or empty. */}
+        {profile.statusText && (
+          <p className="flex items-center gap-2 self-start border-[1.5px] border-teal bg-teal/[0.08] px-2.5 py-[5px] font-eyebrow text-[11px] font-medium text-teal">
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-teal" />
+            {profile.statusText}
+          </p>
+        )}
 
-        {/* Primary nav. */}
-        <nav aria-label="Primary">
-          <ul className="flex flex-col gap-3">
-            {navLinks.map((link) => (
-              <li key={link.href}>
-                <Link
-                  href={link.href}
-                  className="font-eyebrow text-base tracking-[0.04em] text-ink decoration-amber decoration-2 underline-offset-4 hover:underline"
-                >
-                  {link.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <JimboInline />
 
-        {/* Spacer pushes social to the bottom. */}
-        <div className="flex-1" />
+        {/* Segue into the nav */}
+        <div className="flex flex-col gap-0.5">
+          <p className="font-display text-xl leading-6 text-ink">Need more info?</p>
+          <p className="text-[11px] text-ink-muted">Rather read than chat? Pick your length:</p>
+        </div>
 
-        {/* Social + contact row. */}
-        <div className="flex flex-col gap-3 border-t-2 border-surface pt-6">
-          <a
-            href={`mailto:${CONTACT_EMAIL}`}
-            className="text-xs text-ink decoration-amber decoration-2 underline-offset-4 hover:underline"
+        <SidebarNav />
+
+        {/* Actions — pinned to the bottom of the sidebar. */}
+        <div className="mt-auto flex gap-2 pt-4">
+          <ResumeLink
+            href={profile.resumeUrl}
+            placement="sidebar"
+            className="btn-primary min-w-0 flex-1 justify-center whitespace-nowrap px-2"
           >
-            {CONTACT_EMAIL}
+            Resume <span aria-hidden="true">↓</span>
+          </ResumeLink>
+          <a
+            href={`mailto:${profile.email}`}
+            className="btn-secondary min-w-0 flex-1 justify-center whitespace-nowrap px-2"
+          >
+            Email me
           </a>
+        </div>
+
+        {/* Footer */}
+        <div className="flex flex-col gap-3 border-t-2 border-surface pt-3.5">
           {socialEntries.length > 0 && (
-            <ul className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <ul className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               {socialEntries.map(([label, href]) => (
                 <li key={label} className="flex items-center gap-1.5">
                   <BowlingBallIcon size={10} className="text-teal" aria-hidden />

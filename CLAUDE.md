@@ -43,12 +43,16 @@ pnpm contentful:seed:redesign                          # seed redesign entries (
 
 ### Routing & layout
 
-All pages live in `src/app/` using the Next.js App Router. The persistent sidebar layout is split into two components for a deliberate reason:
+All pages live in `src/app/` using the Next.js App Router. There are two shells, split at `lg` (1024px): a fixed sidebar rail at `lg` and up, and a sticky header + drawer + bottom action bar below it. The pieces:
 
-- **`Sidebar`** (`src/components/sidebar.tsx`) — server component; fetches `SiteSettings` from Contentful for nav links and social links.
-- **`SidebarShell`** (`src/components/sidebar-shell.tsx`) — client component; owns mobile open/close state, backdrop, route-change auto-close, and body scroll lock.
+- **`Sidebar`** (`src/components/sidebar.tsx`) — server component; sidebar v2 content (identity, status pill, Jimbo-t box, nav tracks, Resume + Email, social links). Reads `getProfile()` and `SiteSettings`.
+- **`SidebarShell`** (`src/components/sidebar-shell.tsx`) — client component; renders the mobile header and owns the drawer (open/close state, scrim, focus trap, route-change auto-close, body scroll lock). The same `<aside>` is the desktop rail and the mobile drawer; it is only a modal `dialog` while open as a drawer.
+- **`SidebarNav`** (`src/components/sidebar-nav.tsx`) — client; the fixed "short version / long version" links with `aria-current`. Nav is code-defined; `siteSettings.navLinks` is no longer read.
+- **`MobileActionBar`** (`src/components/mobile-action-bar.tsx`) — fixed bottom bar below `lg` (Resume · Email · Ask Jimbo-t).
+- **`getProfile()`** (`src/lib/site-profile.ts`) — the `siteProfile` singleton resolved to plain values with fallbacks, wrapped in React `cache`. Use it instead of `getSiteProfile()` in components.
+- **`ResumeLink`** — every resume button; fires a `resume_download` analytics event with its placement.
 
-`RootLayout` wraps children in `lg:pl-72` so all page content clears the fixed sidebar on desktop.
+`RootLayout` wraps children in `lg:pl-72` so page content clears the fixed sidebar on desktop, and adds bottom padding below `lg` to clear the action bar.
 
 ### Contentful integration
 
@@ -86,7 +90,7 @@ Migration files live in `migrations/` and are plain CommonJS (`*.cjs`). The runn
 
 ### Digital Twin Chatbot ("Jimbo-t & The Stranger")
 
-A floating chat widget mounted in `layout.tsx`. Full spec: `docs/spec-digital-twin-chatbot.md`.
+The chat has no floating button. `ChatProvider` wraps the app in `layout.tsx`, owns the conversation, and renders one panel: a non-modal flyout beside the sidebar at `lg` and up, a modal bottom sheet below it. Entry points call `useChat().openChat({ message?, opener?, anchor? })`. Full spec: `docs/spec-digital-twin-chatbot.md`.
 
 **Persona:** Jimbo-t is Jim's **digital twin / hype-man**, not Jim himself — it speaks _about_ Jim in the third person ("Jim built that") while keeping the Dude/Walter voice. The quote pool in `chat-prompts.ts` is data-driven over three groups read from the JSON: voice characters (Dude + Walter), a curated supporting cast (occasional riffs; `EXCLUDED_QUOTES` denylist drops off-brand lines), and The Stranger (trigger detection only).
 
@@ -100,6 +104,7 @@ A floating chat widget mounted in `layout.tsx`. Full spec: `docs/spec-digital-tw
 - `src/app/api/chat/route.ts` — `POST /api/chat`; validates request, calls OpenRouter, returns `{ jimbot, stranger? }` JSON
 - `src/lib/chat-context.ts` — assembles career context string from Contentful; wrapped in `unstable_cache` at 60s revalidation. Called at request time only — never at module init.
 - `src/lib/chat-prompts.ts` — `buildSystemPrompt(careerContext)` assembles the 6-section system prompt; imports quote library from `src/data/big_lebowski_quotes.json`
-- `src/components/chat-widget.tsx` — `"use client"` component; full widget UI with focus trap, Escape-to-close, 800ms Stranger reveal delay
+- `src/components/chat-provider.tsx` — `"use client"`; context + panel UI (flyout / sheet), Escape-to-close, sheet focus trap and swipe-to-dismiss, error state with retry, 800ms Stranger reveal delay
+- `src/components/jimbo-inline.tsx` — the sidebar's input + suggestion chips (chips come from `siteProfile.jimboSuggestions`)
 
 **`unstable_cache` pattern:** `getCareerContext()` in `chat-context.ts` wraps the Contentful fetch with `unstable_cache(fn, [key], { revalidate: 60 })`. The function is only invoked inside the route handler (request time), never at module initialization.

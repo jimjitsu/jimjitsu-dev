@@ -9,21 +9,23 @@ test.describe("Homepage", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 
-  test("has primary navigation with expected links", async ({ page }) => {
-    const nav = page.getByRole("navigation", { name: "Primary" });
+  test("has main navigation with the short/long tracks", async ({ page }) => {
+    const nav = page.getByRole("navigation", { name: "Main" });
     await expect(nav).toBeVisible();
-    // Test by href (code-defined routes) rather than label (CMS content that can vary)
+    await expect(nav.getByRole("list", { name: "The short version" })).toBeVisible();
+    await expect(nav.getByRole("list", { name: "The long version" })).toBeVisible();
+    await expect(nav.locator('a[href="/#skills"]')).toBeVisible();
     await expect(nav.locator('a[href="/projects"]')).toBeVisible();
-    await expect(nav.locator('a[href="/blog"]')).toBeVisible();
     await expect(nav.locator('a[href="/about"]')).toBeVisible();
+    await expect(nav.locator('a[href="/blog"]')).toBeVisible();
   });
 
   test('has "See projects" CTA link', async ({ page }) => {
     await expect(page.getByRole("link", { name: /See projects/i })).toBeVisible();
   });
 
-  test("has chat trigger button", async ({ page }) => {
-    await expect(page.getByRole("button", { name: "Open chat with Jimbo-t" })).toBeVisible();
+  test("has the Jimbo-t box in the sidebar", async ({ page }) => {
+    await expect(page.getByRole("textbox", { name: "Ask Jimbo-t about Jim" })).toBeVisible();
   });
 
   test("has no broken page error", async ({ page }) => {

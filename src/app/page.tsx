@@ -267,7 +267,11 @@ function RecentWritingSection({
 
 function SkillsSection({ skills, attributes }: { skills: SkillGroup[]; attributes: string[] }) {
   return (
-    <section aria-labelledby="skills-heading" className="flex flex-col gap-8">
+    <section
+      id="skills"
+      aria-labelledby="skills-heading"
+      className="flex scroll-mt-20 flex-col gap-8"
+    >
       <div className="flex flex-col gap-2">
         <p className="eyebrow flex items-center gap-2">
           <StarburstIcon size={16} className="text-teal" />
