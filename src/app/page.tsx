@@ -71,7 +71,9 @@ export default async function HomePage() {
     await Promise.all([
       getFeaturedProjects({ limit: 3 }),
       getAllBlogPosts(),
-      getStoryChapters({ limit: 3 }),
+      // Optional section: a Contentful error here (e.g. an environment without
+      // the storyChapter type) drops the section instead of failing the page.
+      getStoryChapters({ limit: 3 }).catch(() => ({ items: [] as Chapters })),
       getPrimaryAuthor(),
       getSiteSettings(),
       getProfile(),
@@ -356,7 +358,7 @@ function RecentWriting({ posts }: { posts: Posts }) {
                   </h3>
                   <span
                     aria-hidden="true"
-                    className="hidden font-eyebrow text-base font-bold text-ink transition group-hover:translate-x-1 sm:inline"
+                    className="hidden font-eyebrow text-[16px] font-bold text-ink transition group-hover:translate-x-1 sm:inline"
                   >
                     →
                   </span>

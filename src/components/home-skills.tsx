@@ -89,7 +89,9 @@ export function HomeSkills({ headingId, core, also, groups, attributes }: HomeSk
                   className="flex min-h-[50px] w-full items-center justify-between gap-4 text-left font-eyebrow text-[13px] font-medium tracking-[0.04em] text-ink"
                 >
                   Also comfortable with ({also.length})
-                  <span aria-hidden="true" className="text-base">
+                  {/* Not `text-base`: with a `base` colour in the theme that class also
+                      sets the colour, hiding the glyph on this background. */}
+                  <span aria-hidden="true" className="text-[16px]">
                     {alsoOpen ? "−" : "+"}
                   </span>
                 </button>

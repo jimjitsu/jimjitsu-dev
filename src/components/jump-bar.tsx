@@ -19,25 +19,64 @@ export interface JumpBarItem {
 export function JumpBar({ items, className = "" }: { items: JumpBarItem[]; className?: string }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const scrollerRef = useRef<HTMLUListElement>(null);
+  // Set by a jump click: the clicked item stays current until that scroll has
+  // ended, so sections passing by on the way don't steal the highlight.
+  const lockedRef = useRef(false);
+  const unlockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Scroll-spy: a section is "current" while it crosses a thin band just
-  // above the middle of the viewport.
+  // Scroll-spy: the current section is the last one whose top has reached the
+  // line a jump parks it on (its scroll-margin-top, just under the sticky
+  // bars). At the bottom of the page it is the last section, which may be too
+  // short to ever reach that line. Above the first section nothing is current.
   useEffect(() => {
     const sections = items
       .map((item) => document.getElementById(item.id))
       .filter((el): el is HTMLElement => el !== null);
     if (sections.length === 0) return;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) setActiveId(entry.target.id);
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (lockedRef.current) return;
+      const doc = document.documentElement;
+      const atBottom =
+        window.scrollY > 0 && window.innerHeight + window.scrollY >= doc.scrollHeight - 2;
+      let current: string | null = null;
+      if (atBottom) {
+        current = sections[sections.length - 1].id;
+      } else {
+        for (const section of sections) {
+          const line = parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+          if (section.getBoundingClientRect().top <= line + 8) current = section.id;
         }
-      },
-      { rootMargin: "-40% 0px -55% 0px" },
-    );
-    sections.forEach((section) => observer.observe(section));
-    return () => observer.disconnect();
+      }
+      setActiveId(current);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    const unlock = () => {
+      lockedRef.current = false;
+    };
+
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    // The jump's own scroll is over, or the visitor took over scrolling.
+    window.addEventListener("scrollend", unlock);
+    window.addEventListener("wheel", unlock, { passive: true });
+    window.addEventListener("touchmove", unlock, { passive: true });
+    window.addEventListener("keydown", unlock);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("scrollend", unlock);
+      window.removeEventListener("wheel", unlock);
+      window.removeEventListener("touchmove", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
   }, [items]);
 
   // Keep the active chip in view in the mobile row. Scrolls the row itself
@@ -56,6 +95,12 @@ export function JumpBar({ items, className = "" }: { items: JumpBarItem[]; class
     const section = document.getElementById(id);
     if (!section) return;
     event.preventDefault();
+    lockedRef.current = true;
+    // Fallback for browsers without `scrollend`.
+    if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);
+    unlockTimerRef.current = setTimeout(() => {
+      lockedRef.current = false;
+    }, 1500);
     section.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
     // Move focus with the jump so keyboard users continue from the section.
     section.focus({ preventScroll: true });

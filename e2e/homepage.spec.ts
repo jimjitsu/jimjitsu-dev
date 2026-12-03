@@ -114,3 +114,35 @@ test.describe("Homepage — mobile", () => {
     expect(overflow).toBe(0);
   });
 });
+
+test.describe("Homepage jump bar — tall viewport", () => {
+  // Tall enough that the last sections can't scroll up to the top of the page.
+  test.use({ viewport: { width: 1280, height: 1300 } });
+
+  test("the clicked item is current even when its section can't reach the top", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const jump = page.getByRole("navigation", { name: "On this page" });
+    const contact = jump.locator('a[href="#contact"]');
+
+    await contact.click();
+    await expect(page.locator("section#contact")).toBeInViewport();
+    await expect(contact).toHaveAttribute("aria-current", "true");
+    // Still Contact once the scroll has settled and the spy runs again.
+    await page.mouse.wheel(0, 200);
+    await page.waitForTimeout(300);
+    await expect(contact).toHaveAttribute("aria-current", "true");
+    await expect(jump.locator('[aria-current="true"]')).toHaveCount(1);
+  });
+
+  test("nothing is current back at the top of the page", async ({ page }) => {
+    await page.goto("/");
+    const jump = page.getByRole("navigation", { name: "On this page" });
+    await jump.locator('a[href="#projects"]').click();
+    await expect(jump.locator('a[href="#projects"]')).toHaveAttribute("aria-current", "true");
+
+    await page.mouse.wheel(0, -20000);
+    await expect(jump.locator('[aria-current="true"]')).toHaveCount(0);
+  });
+});
