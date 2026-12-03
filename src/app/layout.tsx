@@ -3,12 +3,16 @@ import "./globals.css";
 import { fontVariables } from "@/lib/fonts";
 import { Sidebar } from "@/components/sidebar";
 import { SidebarShell } from "@/components/sidebar-shell";
-import { ChatWidget } from "@/components/chat-widget";
+import { ChatProvider } from "@/components/chat-provider";
+import { MobileActionBar } from "@/components/mobile-action-bar";
 import { SITE_URL } from "@/lib/constants";
 import { getSiteSettings, resolveAssetUrl } from "@/lib/contentful";
+import { getProfile } from "@/lib/site-profile";
 import { Analytics } from "@vercel/analytics/next";
 
 export const viewport: Viewport = {
+  // Lets the bottom action bar pad itself with env(safe-area-inset-bottom).
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#F5EFE0" },
     { media: "(prefers-color-scheme: dark)", color: "#15110D" },
@@ -54,11 +58,13 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const profile = await getProfile();
+
   return (
     <html lang="en" className={fontVariables}>
       {/* suppressHydrationWarning tolerates attributes that browser extensions
@@ -68,17 +74,25 @@ export default function RootLayout({
       <body className="min-h-dvh bg-base font-mono text-ink antialiased" suppressHydrationWarning>
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:border-2 focus:border-ink focus:bg-base focus:px-4 focus:py-2 focus:font-eyebrow focus:text-sm focus:text-ink"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:border-2 focus:border-ink focus:bg-base focus:px-4 focus:py-2 focus:font-eyebrow focus:text-sm focus:text-ink"
         >
           Skip to content
         </a>
-        <SidebarShell>
-          <Sidebar />
-        </SidebarShell>
-        <div id="main-content" tabIndex={-1} className="outline-none lg:pl-72">
-          {children}
-        </div>
-        <ChatWidget />
+        <ChatProvider suggestions={profile.suggestions} email={profile.email}>
+          <SidebarShell statusShortText={profile.statusShortText}>
+            <Sidebar />
+          </SidebarShell>
+          {/* Below lg the fixed action bar covers the bottom of the page, so
+              content gets matching clearance. */}
+          <div
+            id="main-content"
+            tabIndex={-1}
+            className="pb-[calc(74px+env(safe-area-inset-bottom))] outline-none lg:pb-0 lg:pl-72"
+          >
+            {children}
+          </div>
+          <MobileActionBar resumeUrl={profile.resumeUrl} email={profile.email} />
+        </ChatProvider>
         <Analytics />
       </body>
     </html>

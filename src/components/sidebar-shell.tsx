@@ -1,22 +1,30 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useChat } from "./chat-provider";
 
 interface SidebarShellProps {
   children: React.ReactNode;
+  /** Short availability line for the mobile header; omitted when empty. */
+  statusShortText?: string | null;
 }
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /**
- * Client wrapper for the sidebar. On desktop the aside is permanently visible;
- * on mobile it's hidden behind a hamburger toggle and slides in from the left.
+ * Client wrapper for the sidebar. At `lg` and up the aside is a permanent rail;
+ * below it the sticky mobile header's hamburger slides it in as a modal drawer.
  *
  * The server-rendered Sidebar is passed in as `children`, which lets us keep
  * Contentful fetching on the server while the open/close state lives here.
  */
-export function SidebarShell({ children }: SidebarShellProps) {
+export function SidebarShell({ children, statusShortText }: SidebarShellProps) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const { open: chatOpen } = useChat();
   const sidebarRef = useRef<HTMLElement>(null);
   const hamburgerRef = useRef<HTMLButtonElement>(null);
 
@@ -34,6 +42,12 @@ export function SidebarShell({ children }: SidebarShellProps) {
     setOpen(false);
   }, [pathname]);
 
+  // Asking Jimbo-t from inside the drawer hands off to the chat sheet.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (chatOpen) setOpen(false);
+  }, [chatOpen]);
+
   // Lock body scroll while the mobile drawer is open.
   useEffect(() => {
     if (!open) return;
@@ -44,22 +58,15 @@ export function SidebarShell({ children }: SidebarShellProps) {
     };
   }, [open]);
 
-  // Focus trap: move focus into the sidebar when it opens and cycle
-  // Tab/Shift+Tab within it. Escape also closes the drawer.
+  // Focus trap: move focus into the drawer when it opens and cycle
+  // Tab/Shift+Tab within it. Escape also closes the drawer. Focusables are
+  // recomputed per keydown — the drawer's buttons enable/disable while open.
   useEffect(() => {
     if (!open) return;
     const sidebar = sidebarRef.current;
     if (!sidebar) return;
 
-    const focusable = Array.from(
-      sidebar.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      ),
-    );
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-
-    first?.focus();
+    sidebar.querySelector<HTMLElement>(FOCUSABLE)?.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -67,16 +74,15 @@ export function SidebarShell({ children }: SidebarShellProps) {
         return;
       }
       if (e.key !== "Tab") return;
-      if (e.shiftKey) {
-        if (document.activeElement === first) {
-          e.preventDefault();
-          last?.focus();
-        }
-      } else {
-        if (document.activeElement === last) {
-          e.preventDefault();
-          first?.focus();
-        }
+      const focusable = Array.from(sidebar.querySelectorAll<HTMLElement>(FOCUSABLE));
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last?.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first?.focus();
       }
     };
 
@@ -86,50 +92,79 @@ export function SidebarShell({ children }: SidebarShellProps) {
 
   return (
     <>
-      {/* Hamburger — mobile only, fixed top-right. */}
-      <button
-        ref={hamburgerRef}
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="Open menu"
-        aria-expanded={open}
-        aria-controls="site-sidebar"
-        className="fixed right-4 top-4 z-50 inline-flex items-center justify-center border-2 border-ink bg-base p-2 text-ink shadow-[3px_3px_0_0_rgb(var(--color-ink))] transition hover:-translate-y-0.5 hover:translate-x-0 lg:hidden"
-      >
-        <HamburgerIcon />
-      </button>
+      {/* Mobile header — sticky, below lg only. */}
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-2.5 border-b-2 border-ink bg-base px-4 lg:hidden">
+        <Link href="/" className="flex min-w-0 flex-1 items-center gap-2.5">
+          <picture className="size-9 shrink-0 border-2 border-ink">
+            <source srcSet="/jim-jitsu-jpg-inv-2.jpg" media="(prefers-color-scheme: dark)" />
+            <img
+              src="/jim-jitsu-jpg-2.jpg"
+              alt=""
+              width={36}
+              height={36}
+              className="size-full object-cover"
+            />
+          </picture>
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="font-display text-xl leading-[22px] text-ink">Jim Tierney</span>
+            {statusShortText && (
+              // Ink-muted, not teal: 10px teal on the bone background is 4.37:1,
+              // just under AA. The dot keeps the teal.
+              <span className="flex items-center gap-[5px] font-eyebrow text-[10px] font-medium leading-none text-ink-muted">
+                <span aria-hidden="true" className="size-[7px] shrink-0 rounded-full bg-teal" />
+                {statusShortText}
+              </span>
+            )}
+          </span>
+        </Link>
+        <button
+          ref={hamburgerRef}
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Open menu"
+          aria-expanded={open}
+          aria-controls="site-sidebar"
+          className="inline-flex size-11 shrink-0 items-center justify-center border-2 border-ink bg-base text-ink shadow-[3px_3px_0_0_rgb(var(--color-ink))] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber focus-visible:ring-offset-2 focus-visible:ring-offset-base active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+        >
+          <HamburgerIcon />
+        </button>
+      </header>
 
-      {/* Backdrop — mobile only, click-away dismiss. Hidden from AT: Escape
+      {/* Scrim — mobile only, click-away dismiss. Hidden from AT: Escape
           and the X button are the accessible close affordances. */}
       <button
         type="button"
         onClick={close}
         aria-hidden="true"
         tabIndex={-1}
-        className={`fixed inset-0 z-40 bg-ink/40 backdrop-blur-sm transition-opacity lg:hidden ${
+        className={`fixed inset-0 z-40 bg-ink/40 backdrop-blur-sm transition-opacity duration-200 lg:hidden ${
           open ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
       />
 
       {/* `invisible` when closed removes the off-screen drawer from the tab
           order and accessibility tree on mobile; visibility transitions
-          discretely, so the slide-out animation still plays. */}
+          discretely, so the slide-out animation still plays. It only becomes a
+          modal dialog while open as a drawer — on desktop it's a plain aside. */}
       <aside
         id="site-sidebar"
         ref={sidebarRef}
+        role={open ? "dialog" : undefined}
+        aria-modal={open ? true : undefined}
         aria-label="Site navigation"
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col overflow-y-auto border-r-2 border-ink bg-white transition-[transform,visibility] duration-200 ease-out lg:visible lg:translate-x-0 dark:bg-black ${
-          open ? "visible translate-x-0" : "invisible -translate-x-full"
+        className={`fixed inset-y-0 left-0 z-50 flex w-[304px] flex-col overflow-y-auto border-r-2 border-ink bg-white transition-[transform,visibility] duration-200 ease-out lg:visible lg:w-72 lg:translate-x-0 dark:bg-black ${
+          open
+            ? "visible translate-x-0 shadow-[4px_0_0_0_rgb(var(--color-ink))]"
+            : "invisible -translate-x-full"
         }`}
       >
-        {/* Mobile-only close affordance (the X). Sits above the full-bleed
-            logo so it stays visible — wrapped in a white-bg circle for
-            contrast against the dark logo art. */}
+        {/* Mobile-only close button. Sits over the logo art, so it carries
+            its own fixed light fill for contrast in both themes. */}
         <button
           type="button"
           onClick={close}
           aria-label="Close menu"
-          className="absolute right-3 top-3 inline-flex items-center justify-center rounded-full border-2 border-neutral-900 bg-white p-1.5 text-neutral-900 lg:hidden"
+          className="absolute right-3 top-3 z-10 inline-flex size-11 items-center justify-center rounded-full border-2 border-neutral-900 bg-white text-neutral-900 lg:hidden"
         >
           <CloseIcon />
         </button>

@@ -38,10 +38,17 @@ test.describe("Runtime health", () => {
       });
     });
 
+    await page.route("/api/chat", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ jimbot: { text: "Hey.", triggered_stranger: false } }),
+      }),
+    );
+
     await page.goto("/");
 
-    // Interactivity intact: the chat trigger still opens the panel.
-    await page.getByRole("button", { name: "Open chat with Jimbo-t" }).click();
+    // Interactivity intact: a sidebar chip still opens the chat panel.
+    await page.getByRole("button", { name: "Strongest skills?" }).click();
     await expect(page.getByRole("dialog", { name: "Chat with Jimbo-t" })).toBeVisible();
     expect(hydrationErrors, hydrationErrors.join("\n")).toEqual([]);
   });
