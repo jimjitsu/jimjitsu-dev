@@ -245,7 +245,7 @@ async function main() {
       "In August of 2025, my position at the last agency was terminated due to a lack of billable work for a full-time frontend developer, and I wasn't interested in shifting to part-time or freelance work.",
       "Since then, while looking for my next opportunity, I've been taking time to re-evaluate my existence, think about what it is I care about, and consider where I want to go from here.",
     ].join("\n\n"),
-    posts: await postLinks("building-a-portfolio-site-with-ai-an-introduction", "my-digitial-twin"),
+    posts: await postLinks("building-a-portfolio-site-with-ai-an-introduction", "my-digital-twin"),
     order: 5,
   });
 
