@@ -101,7 +101,7 @@ The chat has no floating button. `ChatProvider` wraps the app in `layout.tsx`, o
 **New env vars** (add to `.env.local` and Vercel dashboard):
 
 - `OPENROUTER_API_KEY` — server-side only, never expose to the browser
-- `OPENROUTER_MODEL` — optional; defaults to `google/gemini-2.5-flash`
+- `OPENROUTER_MODEL` — optional; defaults to `google/gemini-3.8-flash`, with `google/gemini-3.5-flash-lite` as an automatic fallback (OpenRouter retires models — a 502 from `/api/chat` in ~300ms usually means the model is gone)
 
 **Key files:**
 

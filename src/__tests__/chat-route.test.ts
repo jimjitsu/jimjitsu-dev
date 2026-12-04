@@ -227,7 +227,8 @@ describe("POST /api/chat — successful responses", () => {
     const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const sent = JSON.parse(init.body as string) as {
-      model: string;
+      models: string[];
+      reasoning: { effort: string };
       messages: { role: string; content: string }[];
     };
 
@@ -237,9 +238,31 @@ describe("POST /api/chat — successful responses", () => {
     for (const turn of historyTurns) {
       expect(turn.content.length).toBeLessThanOrEqual(2000);
     }
-    expect(sent.model).toBe("google/gemini-2.5-flash");
+    expect(sent.models).toEqual(["google/gemini-3.8-flash", "google/gemini-3.5-flash-lite"]);
+    expect(sent.reasoning).toEqual({ effort: "minimal" });
     expect((init.headers as Record<string, string>)["HTTP-Referer"]).toBe(
       "https://www.jimjitsu.dev",
     );
+  });
+
+  it("warns when a fallback model answered, and stays quiet otherwise", async () => {
+    delete process.env.OPENROUTER_MODEL;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const content = JSON.stringify({
+      jimbot: { text: "The Dude abides.", triggered_stranger: false, trigger_type: null },
+    });
+
+    try {
+      mockFetch({ model: "google/gemini-3.8-flash", choices: [{ message: { content } }] });
+      expect((await POST(makeRequest({ message: "Hi" }))).status).toBe(200);
+      expect(warn).not.toHaveBeenCalled();
+
+      mockFetch({ model: "google/gemini-3.5-flash-lite", choices: [{ message: { content } }] });
+      expect((await POST(makeRequest({ message: "Hi again" }))).status).toBe(200);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain("google/gemini-3.5-flash-lite");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
