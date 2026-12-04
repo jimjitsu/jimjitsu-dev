@@ -227,7 +227,8 @@ describe("POST /api/chat — successful responses", () => {
     const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const sent = JSON.parse(init.body as string) as {
-      model: string;
+      models: string[];
+      reasoning: { effort: string };
       messages: { role: string; content: string }[];
     };
 
@@ -237,7 +238,8 @@ describe("POST /api/chat — successful responses", () => {
     for (const turn of historyTurns) {
       expect(turn.content.length).toBeLessThanOrEqual(2000);
     }
-    expect(sent.model).toBe("google/gemini-2.5-flash");
+    expect(sent.models).toEqual(["google/gemini-3.8-flash", "google/gemini-3.5-flash-lite"]);
+    expect(sent.reasoning).toEqual({ effort: "minimal" });
     expect((init.headers as Record<string, string>)["HTTP-Referer"]).toBe(
       "https://www.jimjitsu.dev",
     );

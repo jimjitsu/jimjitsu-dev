@@ -81,6 +81,9 @@ const LLM_ERROR =
 const UPSTREAM_TIMEOUT_MS = 15_000;
 export const maxDuration = 30;
 
+const DEFAULT_MODEL = "google/gemini-3.8-flash";
+const FALLBACK_MODEL = "google/gemini-3.5-flash-lite";
+
 // History caps: 20 turns = 10 user/assistant exchanges (matches the client's
 // window). Per-turn content is truncated, not rejected — assistant turns
 // legitimately run long, and an oversized turn shouldn't fail the request.
@@ -165,7 +168,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<ChatResponse 
     return NextResponse.json({ error: LLM_ERROR, code: "llm_error" }, { status: 500 });
   }
 
-  const model = process.env.OPENROUTER_MODEL ?? "google/gemini-2.5-flash";
+  const model = process.env.OPENROUTER_MODEL ?? DEFAULT_MODEL;
 
   // Build messages
   const careerContext = await getCareerContext();
@@ -188,10 +191,16 @@ export async function POST(req: NextRequest): Promise<NextResponse<ChatResponse 
         "X-Title": "jimjitsu-digital-twin",
       },
       body: JSON.stringify({
-        model,
+        // OpenRouter tries these in order, so a retired or unavailable
+        // primary model falls through instead of taking the chat down.
+        models: [...new Set([model, FALLBACK_MODEL])],
         messages,
         temperature: 0.8,
-        max_tokens: 600,
+        // Current Gemini models always reason, and reasoning tokens count
+        // against max_tokens — at the default effort they used up the budget
+        // and truncated the JSON. Keep reasoning minimal and leave headroom.
+        reasoning: { effort: "minimal" },
+        max_tokens: 1000,
         response_format: { type: "json_object" },
       }),
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
