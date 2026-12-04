@@ -113,6 +113,7 @@ test.describe("About — robustness", () => {
     await expect(range).toHaveValue(before);
 
     await frame.click({ position: { x: box.width * 0.9, y: box.height / 2 } });
-    await expect(range).toHaveValue("90");
+    // Sub-pixel rounding of the click point can land a step either side of 90.
+    await expect(range).toHaveValue(/^(89|90|91)$/);
   });
 });

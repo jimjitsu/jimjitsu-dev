@@ -60,7 +60,7 @@ const stops: TimelineStopData[] = [
     yearLabel: "Aug 2025 →",
     roles: "Re-evaluating, building, writing, and looking for the next team.",
     projects: [],
-    posts: [{ id: "b1", title: "My Digital Twin", href: "/blog/my-digitial-twin" }],
+    posts: [{ id: "b1", title: "My Digital Twin", href: "/blog/my-digital-twin" }],
   },
   {
     anchorId: "no-panel",
