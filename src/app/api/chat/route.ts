@@ -38,6 +38,8 @@ interface OpenRouterChoice {
 
 interface OpenRouterResponse {
   choices: OpenRouterChoice[];
+  /** The model that actually answered — differs from the request on fallback. */
+  model?: string;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -212,6 +214,12 @@ export async function POST(req: NextRequest): Promise<NextResponse<ChatResponse 
     }
 
     const completion = (await response.json()) as OpenRouterResponse;
+    // A fallback answer means the primary model is retired or down: the chat
+    // still works, so this log line is the only sign it needs replacing.
+    // (OpenRouter may report a dated variant of the slug, hence startsWith.)
+    if (completion.model && !completion.model.startsWith(model)) {
+      console.warn(`OpenRouter served "${completion.model}" instead of "${model}"`);
+    }
     const raw = completion.choices[0]?.message?.content ?? "";
 
     // Strip markdown code fences Gemini occasionally adds

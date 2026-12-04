@@ -244,4 +244,25 @@ describe("POST /api/chat — successful responses", () => {
       "https://www.jimjitsu.dev",
     );
   });
+
+  it("warns when a fallback model answered, and stays quiet otherwise", async () => {
+    delete process.env.OPENROUTER_MODEL;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const content = JSON.stringify({
+      jimbot: { text: "The Dude abides.", triggered_stranger: false, trigger_type: null },
+    });
+
+    try {
+      mockFetch({ model: "google/gemini-3.8-flash", choices: [{ message: { content } }] });
+      expect((await POST(makeRequest({ message: "Hi" }))).status).toBe(200);
+      expect(warn).not.toHaveBeenCalled();
+
+      mockFetch({ model: "google/gemini-3.5-flash-lite", choices: [{ message: { content } }] });
+      expect((await POST(makeRequest({ message: "Hi again" }))).status).toBe(200);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain("google/gemini-3.5-flash-lite");
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
